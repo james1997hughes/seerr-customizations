@@ -1003,41 +1003,234 @@ discoverRoutes.get<Record<string, unknown>, WatchlistResponse>(
   }
 );
 
+type LetterboxdQueryOptions = z.infer<typeof MovieApiQuerySchema>;
+
+const hasActiveLetterboxdFilters = (query: LetterboxdQueryOptions): boolean =>
+  Boolean(
+    query.sortBy ||
+      query.genre ||
+      query.primaryReleaseDateGte ||
+      query.primaryReleaseDateLte ||
+      query.language ||
+      query.withRuntimeGte ||
+      query.withRuntimeLte ||
+      query.voteAverageGte ||
+      query.voteAverageLte ||
+      query.voteCountGte ||
+      query.voteCountLte ||
+      query.keywords ||
+      query.excludeKeywords ||
+      query.studio
+  );
+
+const filterAndSortMovies = (
+  movies: Awaited<ReturnType<TheMovieDb['getMovie']>>[],
+  query: LetterboxdQueryOptions
+) => {
+  const genreIds = query.genre
+    ? query.genre.split(',').map((g) => Number(g.trim())).filter(Boolean)
+    : [];
+  const keywordIds = query.keywords
+    ? query.keywords.split(',').map((k) => Number(k.trim())).filter(Boolean)
+    : [];
+  const excludeKeywordIds = query.excludeKeywords
+    ? query.excludeKeywords
+        .split(',')
+        .map((k) => Number(k.trim()))
+        .filter(Boolean)
+    : [];
+  const studioIds = query.studio
+    ? query.studio.split(',').map((s) => Number(s.trim())).filter(Boolean)
+    : [];
+  const releaseGte = query.primaryReleaseDateGte
+    ? new Date(query.primaryReleaseDateGte).toISOString().split('T')[0]
+    : undefined;
+  const releaseLte = query.primaryReleaseDateLte
+    ? new Date(query.primaryReleaseDateLte).toISOString().split('T')[0]
+    : undefined;
+
+  const filtered = movies.filter((movie) => {
+    if (
+      genreIds.length > 0 &&
+      !genreIds.every((id) => movie.genres?.some((g) => g.id === id))
+    ) {
+      return false;
+    }
+    if (releaseGte && (!movie.release_date || movie.release_date < releaseGte)) {
+      return false;
+    }
+    if (releaseLte && (!movie.release_date || movie.release_date > releaseLte)) {
+      return false;
+    }
+    if (query.language && movie.original_language !== query.language) {
+      return false;
+    }
+    if (
+      query.withRuntimeGte &&
+      (!movie.runtime || movie.runtime < Number(query.withRuntimeGte))
+    ) {
+      return false;
+    }
+    if (
+      query.withRuntimeLte &&
+      (!movie.runtime || movie.runtime > Number(query.withRuntimeLte))
+    ) {
+      return false;
+    }
+    if (
+      query.voteAverageGte &&
+      movie.vote_average < Number(query.voteAverageGte)
+    ) {
+      return false;
+    }
+    if (
+      query.voteAverageLte &&
+      movie.vote_average > Number(query.voteAverageLte)
+    ) {
+      return false;
+    }
+    if (query.voteCountGte && movie.vote_count < Number(query.voteCountGte)) {
+      return false;
+    }
+    if (query.voteCountLte && movie.vote_count > Number(query.voteCountLte)) {
+      return false;
+    }
+    if (
+      keywordIds.length > 0 &&
+      !keywordIds.some((id) =>
+        movie.keywords?.keywords?.some((k) => k.id === id)
+      )
+    ) {
+      return false;
+    }
+    if (
+      excludeKeywordIds.length > 0 &&
+      excludeKeywordIds.some((id) =>
+        movie.keywords?.keywords?.some((k) => k.id === id)
+      )
+    ) {
+      return false;
+    }
+    if (
+      studioIds.length > 0 &&
+      !studioIds.some((id) =>
+        movie.production_companies?.some((c) => c.id === id)
+      )
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  if (!query.sortBy) {
+    return filtered;
+  }
+
+  const sorted = [...filtered];
+  switch (query.sortBy) {
+    case 'popularity.asc':
+      sorted.sort((a, b) => (a.popularity ?? 0) - (b.popularity ?? 0));
+      break;
+    case 'popularity.desc':
+      sorted.sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
+      break;
+    case 'release_date.asc':
+      sorted.sort((a, b) =>
+        (a.release_date ?? '').localeCompare(b.release_date ?? '')
+      );
+      break;
+    case 'release_date.desc':
+      sorted.sort((a, b) =>
+        (b.release_date ?? '').localeCompare(a.release_date ?? '')
+      );
+      break;
+    case 'vote_average.asc':
+      sorted.sort((a, b) => a.vote_average - b.vote_average);
+      break;
+    case 'vote_average.desc':
+      sorted.sort((a, b) => b.vote_average - a.vote_average);
+      break;
+    case 'original_title.asc':
+      sorted.sort((a, b) =>
+        (a.original_title ?? a.title).localeCompare(
+          b.original_title ?? b.title
+        )
+      );
+      break;
+    case 'original_title.desc':
+      sorted.sort((a, b) =>
+        (b.original_title ?? b.title).localeCompare(
+          a.original_title ?? a.title
+        )
+      );
+      break;
+  }
+  return sorted;
+};
+
 const buildLetterboxdMoviePage = async (
   items: { tmdbId: number }[],
   page: number,
-  user?: User
+  user?: User,
+  query: LetterboxdQueryOptions = {}
 ) => {
   const itemsPerPage = 20;
-  const totalResults = items.length;
-  const totalPages = Math.max(1, Math.ceil(totalResults / itemsPerPage));
-  const offset = (page - 1) * itemsPerPage;
-  const pageItems = items.slice(offset, offset + itemsPerPage);
+  const tmdb = createTmdbWithRegionLanguage(user);
+  const useFilters = hasActiveLetterboxdFilters(query);
 
-  if (pageItems.length === 0) {
-    return {
-      page,
-      totalPages,
-      totalResults,
-      results: [],
-    };
+  if (!useFilters) {
+    const totalResults = items.length;
+    const totalPages = Math.max(1, Math.ceil(totalResults / itemsPerPage));
+    const offset = (page - 1) * itemsPerPage;
+    const pageItems = items.slice(offset, offset + itemsPerPage);
+
+    if (pageItems.length === 0) {
+      return { page, totalPages, totalResults, results: [] };
+    }
+
+    const [media, movieResults] = await Promise.all([
+      Media.getRelatedMedia(
+        user,
+        pageItems.map((item) => ({
+          tmdbId: item.tmdbId,
+          mediaType: MediaType.MOVIE,
+        })),
+        { includeActiveRequest: true }
+      ),
+      Promise.allSettled(
+        pageItems.map((item) => tmdb.getMovie({ movieId: item.tmdbId }))
+      ),
+    ]);
+
+    const results = movieResults
+      .filter(
+        (
+          res
+        ): res is PromiseFulfilledResult<
+          Awaited<ReturnType<TheMovieDb['getMovie']>>
+        > => res.status === 'fulfilled'
+      )
+      .map((res) =>
+        mapMovieResult(
+          {
+            ...res.value,
+            overview: res.value.overview ?? '',
+            media_type: 'movie',
+            genre_ids: res.value.genres?.map((g) => g.id) ?? [],
+          },
+          media.find(
+            (m) => m.tmdbId === res.value.id && m.mediaType === MediaType.MOVIE
+          )
+        )
+      );
+
+    return { page, totalPages, totalResults, results };
   }
 
-  const tmdb = createTmdbWithRegionLanguage(user);
-  const media = await Media.getRelatedMedia(
-    user,
-    pageItems.map((item) => ({
-      tmdbId: item.tmdbId,
-      mediaType: MediaType.MOVIE,
-    })),
-    { includeActiveRequest: true }
+  const allMovieResults = await Promise.allSettled(
+    items.map((item) => tmdb.getMovie({ movieId: item.tmdbId }))
   );
-
-  const movieResults = await Promise.allSettled(
-    pageItems.map((item) => tmdb.getMovie({ movieId: item.tmdbId }))
-  );
-
-  const results = movieResults
+  const allMovies = allMovieResults
     .filter(
       (
         res
@@ -1045,19 +1238,40 @@ const buildLetterboxdMoviePage = async (
         Awaited<ReturnType<TheMovieDb['getMovie']>>
       > => res.status === 'fulfilled'
     )
-    .map((res) =>
-      mapMovieResult(
-        {
-          ...res.value,
-          overview: res.value.overview ?? '',
-          media_type: 'movie',
-          genre_ids: res.value.genres?.map((g) => g.id) ?? [],
-        },
-        media.find(
-          (m) => m.tmdbId === res.value.id && m.mediaType === MediaType.MOVIE
-        )
+    .map((res) => res.value);
+
+  const filteredMovies = filterAndSortMovies(allMovies, query);
+  const totalResults = filteredMovies.length;
+  const totalPages = Math.max(1, Math.ceil(totalResults / itemsPerPage));
+  const offset = (page - 1) * itemsPerPage;
+  const pageMovies = filteredMovies.slice(offset, offset + itemsPerPage);
+
+  if (pageMovies.length === 0) {
+    return { page, totalPages, totalResults, results: [] };
+  }
+
+  const media = await Media.getRelatedMedia(
+    user,
+    pageMovies.map((m) => ({
+      tmdbId: m.id,
+      mediaType: MediaType.MOVIE,
+    })),
+    { includeActiveRequest: true }
+  );
+
+  const results = pageMovies.map((movie) =>
+    mapMovieResult(
+      {
+        ...movie,
+        overview: movie.overview ?? '',
+        media_type: 'movie',
+        genre_ids: movie.genres?.map((g) => g.id) ?? [],
+      },
+      media.find(
+        (m) => m.tmdbId === movie.id && m.mediaType === MediaType.MOVIE
       )
-    );
+    )
+  );
 
   return {
     page,
@@ -1084,7 +1298,8 @@ discoverRoutes.get('/letterboxd/watchlist', async (req, res, next) => {
       return res.json({ page: 1, totalPages: 1, totalResults: 0, results: [] });
     }
 
-    const page = Math.max(1, Number(req.query.page) || 1);
+    const query = MovieApiQuerySchema.parse(req.query);
+    const page = Math.max(1, Number(query.page) || 1);
     const cacheKey = LetterboxdSync.watchlistKey(username);
     const cached = await letterboxdSync.getCachedEntry(cacheKey);
 
@@ -1092,7 +1307,7 @@ discoverRoutes.get('/letterboxd/watchlist', async (req, res, next) => {
       ? cached.items
       : await letterboxdSync.syncWatchlist(username);
 
-    const response = await buildLetterboxdMoviePage(items, page, req.user);
+    const response = await buildLetterboxdMoviePage(items, page, req.user, query);
     return res.json(response);
   } catch (e) {
     logger.error('Failed to retrieve Letterboxd watchlist', {
@@ -1154,7 +1369,8 @@ discoverRoutes.get('/letterboxd/list', async (req, res, next) => {
       return res.status(400).json({ message: 'Missing list parameter.' });
     }
 
-    const page = Math.max(1, Number(req.query.page) || 1);
+    const query = MovieApiQuerySchema.parse(req.query);
+    const page = Math.max(1, Number(query.page) || 1);
     const cacheKey = LetterboxdSync.listKey(listParam);
     const cached = await letterboxdSync.getCachedEntry(cacheKey);
 
@@ -1162,7 +1378,7 @@ discoverRoutes.get('/letterboxd/list', async (req, res, next) => {
       ? cached.items
       : await letterboxdSync.syncList(listParam);
 
-    const response = await buildLetterboxdMoviePage(items, page, req.user);
+    const response = await buildLetterboxdMoviePage(items, page, req.user, query);
     return res.json(response);
   } catch (e) {
     logger.error('Failed to retrieve Letterboxd list', {
