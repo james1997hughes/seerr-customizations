@@ -13,6 +13,7 @@ import type {
   GenreSliderItem,
   WatchlistResponse,
 } from '@server/interfaces/api/discoverInterfaces';
+import LetterboxdSync, { letterboxdSync } from '@server/lib/letterboxdSync';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { mapProductionCompany } from '@server/models/Movie';
@@ -1001,5 +1002,178 @@ discoverRoutes.get<Record<string, unknown>, WatchlistResponse>(
     });
   }
 );
+
+const buildLetterboxdMoviePage = async (
+  items: { tmdbId: number }[],
+  page: number,
+  user?: User
+) => {
+  const itemsPerPage = 20;
+  const totalResults = items.length;
+  const totalPages = Math.max(1, Math.ceil(totalResults / itemsPerPage));
+  const offset = (page - 1) * itemsPerPage;
+  const pageItems = items.slice(offset, offset + itemsPerPage);
+
+  if (pageItems.length === 0) {
+    return {
+      page,
+      totalPages,
+      totalResults,
+      results: [],
+    };
+  }
+
+  const tmdb = createTmdbWithRegionLanguage(user);
+  const media = await Media.getRelatedMedia(
+    user,
+    pageItems.map((item) => ({
+      tmdbId: item.tmdbId,
+      mediaType: MediaType.MOVIE,
+    })),
+    { includeActiveRequest: true }
+  );
+
+  const movieResults = await Promise.allSettled(
+    pageItems.map((item) => tmdb.getMovie({ movieId: item.tmdbId }))
+  );
+
+  const results = movieResults
+    .filter(
+      (
+        res
+      ): res is PromiseFulfilledResult<
+        Awaited<ReturnType<TheMovieDb['getMovie']>>
+      > => res.status === 'fulfilled'
+    )
+    .map((res) =>
+      mapMovieResult(
+        {
+          ...res.value,
+          overview: res.value.overview ?? '',
+          media_type: 'movie',
+          genre_ids: res.value.genres?.map((g) => g.id) ?? [],
+        },
+        media.find(
+          (m) => m.tmdbId === res.value.id && m.mediaType === MediaType.MOVIE
+        )
+      )
+    );
+
+  return {
+    page,
+    totalPages,
+    totalResults,
+    results,
+  };
+};
+
+discoverRoutes.get('/letterboxd/watchlist', async (req, res, next) => {
+  if (!getSettings().letterboxd.enabled) {
+    return res.json({ page: 1, totalPages: 1, totalResults: 0, results: [] });
+  }
+
+  try {
+    const userRepository = getRepository(User);
+    const activeUser = await userRepository.findOne({
+      where: { id: req.user?.id },
+      relations: { settings: true },
+    });
+
+    const username = activeUser?.settings?.letterboxdUsername?.trim();
+    if (!username) {
+      return res.json({ page: 1, totalPages: 1, totalResults: 0, results: [] });
+    }
+
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const cacheKey = LetterboxdSync.watchlistKey(username);
+    const cached = await letterboxdSync.getCachedEntry(cacheKey);
+
+    const items = cached.exists
+      ? cached.items
+      : await letterboxdSync.syncWatchlist(username);
+
+    const response = await buildLetterboxdMoviePage(items, page, req.user);
+    return res.json(response);
+  } catch (e) {
+    logger.error('Failed to retrieve Letterboxd watchlist', {
+      label: 'Letterboxd',
+      errorMessage: e instanceof Error ? e.message : String(e),
+    });
+    return next({
+      status: 500,
+      message: 'Unable to retrieve Letterboxd watchlist.',
+    });
+  }
+});
+
+discoverRoutes.post('/letterboxd/watchlist/sync', async (req, res, next) => {
+  if (!getSettings().letterboxd.enabled) {
+    return res
+      .status(400)
+      .json({ message: 'Letterboxd integration is disabled.' });
+  }
+
+  try {
+    const userRepository = getRepository(User);
+    const activeUser = await userRepository.findOne({
+      where: { id: req.user?.id },
+      relations: { settings: true },
+    });
+
+    const username = activeUser?.settings?.letterboxdUsername?.trim();
+    if (!username) {
+      return res
+        .status(400)
+        .json({ message: 'No Letterboxd username configured for this user.' });
+    }
+
+    const items = await letterboxdSync.syncWatchlist(username, {
+      forceFull: true,
+    });
+    return res.json({ totalResults: items.length });
+  } catch (e) {
+    logger.error('Failed to sync Letterboxd watchlist', {
+      label: 'Letterboxd',
+      errorMessage: e instanceof Error ? e.message : String(e),
+    });
+    return next({
+      status: 500,
+      message: 'Unable to sync Letterboxd watchlist.',
+    });
+  }
+});
+
+discoverRoutes.get('/letterboxd/list', async (req, res, next) => {
+  if (!getSettings().letterboxd.enabled) {
+    return res.json({ page: 1, totalPages: 1, totalResults: 0, results: [] });
+  }
+
+  try {
+    const listParam = String(req.query.list ?? '').trim();
+    if (!listParam) {
+      return res.status(400).json({ message: 'Missing list parameter.' });
+    }
+
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const cacheKey = LetterboxdSync.listKey(listParam);
+    const cached = await letterboxdSync.getCachedEntry(cacheKey);
+
+    const items = cached.exists
+      ? cached.items
+      : await letterboxdSync.syncList(listParam);
+
+    const response = await buildLetterboxdMoviePage(items, page, req.user);
+    return res.json(response);
+  } catch (e) {
+    logger.error('Failed to retrieve Letterboxd list', {
+      label: 'Letterboxd',
+      errorMessage: e instanceof Error ? e.message : String(e),
+    });
+    return next({
+      status: 500,
+      message: 'Unable to retrieve Letterboxd list.',
+    });
+  }
+});
 
 export default discoverRoutes;

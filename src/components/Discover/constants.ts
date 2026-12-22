@@ -88,6 +88,8 @@ export const sliderTitles = defineMessages('components.Discover', {
   tmdbsearch: 'TMDB Search',
   tmdbmoviestreamingservices: 'TMDB Movie Streaming Services',
   tmdbtvstreamingservices: 'TMDB TV Streaming Services',
+  letterboxdwatchlist: 'Letterboxd Watchlist',
+  letterboxdlist: 'Letterboxd List',
 });
 
 export const QueryFilterOptions = z.object({

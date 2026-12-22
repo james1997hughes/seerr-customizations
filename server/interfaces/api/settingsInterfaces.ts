@@ -51,6 +51,7 @@ export interface PublicSettingsResponse {
   youtubeUrl: string;
   versionCheck: boolean;
   plexClientIdentifier: string;
+  letterboxdEnabled: boolean;
 }
 
 export interface CacheItem {

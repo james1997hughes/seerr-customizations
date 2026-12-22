@@ -118,6 +118,11 @@ export interface MetadataSettings {
   anime: MetadataProviderType;
 }
 
+export interface LetterboxdSettings {
+  enabled: boolean;
+  flaresolverrUrl: string;
+}
+
 export interface ProxySettings {
   enabled: boolean;
   hostname: string;
@@ -218,6 +223,7 @@ interface FullPublicSettings extends PublicSettings {
   newPlexLogin: boolean;
   youtubeUrl: string;
   versionCheck: boolean;
+  letterboxdEnabled: boolean;
   plexClientIdentifier: string;
 }
 
@@ -372,7 +378,8 @@ export type JobId =
   | 'jellyfin-full-scan'
   | 'image-cache-cleanup'
   | 'availability-sync'
-  | 'process-blocklisted-tags';
+  | 'process-blocklisted-tags'
+  | 'letterboxd-sync';
 
 export interface AllSettings {
   clientId: string;
@@ -390,6 +397,7 @@ export interface AllSettings {
   jobs: Record<JobId, JobSettings>;
   network: NetworkSettings;
   metadataSettings: MetadataSettings;
+  letterboxd: LetterboxdSettings;
   migrations: string[];
 }
 
@@ -614,6 +622,13 @@ class Settings {
         'process-blocklisted-tags': {
           schedule: '0 30 1 */7 * *',
         },
+        'letterboxd-sync': {
+          schedule: '0 0 * * * *',
+        },
+      },
+      letterboxd: {
+        enabled: false,
+        flaresolverrUrl: 'http://flaresolverr:8191',
       },
       network: {
         csrfProtection: false,
@@ -745,7 +760,16 @@ class Settings {
       youtubeUrl: this.data.main.youtubeUrl,
       versionCheck: this.data.main.versionCheck,
       plexClientIdentifier: this.data.clientId,
+      letterboxdEnabled: this.data.letterboxd.enabled,
     };
+  }
+
+  get letterboxd(): LetterboxdSettings {
+    return this.data.letterboxd;
+  }
+
+  set letterboxd(data: LetterboxdSettings) {
+    this.data.letterboxd = mergeSettings(this.data.letterboxd, data);
   }
 
   get notifications(): NotificationSettings {

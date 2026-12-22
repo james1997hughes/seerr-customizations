@@ -70,6 +70,9 @@ const messages = defineMessages(
     plexwatchlistsyncseries: 'Auto-Request Series',
     plexwatchlistsyncseriestip:
       'Automatically request series on your <PlexWatchlistSupportLink>Plex Watchlist</PlexWatchlistSupportLink>',
+    letterboxdUsername: 'Letterboxd Username',
+    letterboxdUsernameTip:
+      'Your public Letterboxd username to display your watchlist on the Discover page',
   }
 );
 
@@ -162,6 +165,7 @@ const UserGeneralSettings = () => {
           tvQuotaDays: data?.tvQuotaDays,
           watchlistSyncMovies: data?.watchlistSyncMovies,
           watchlistSyncTv: data?.watchlistSyncTv,
+          letterboxdUsername: data?.letterboxdUsername ?? '',
         }}
         validationSchema={UserGeneralSettingsSchema}
         enableReinitialize
@@ -183,6 +187,7 @@ const UserGeneralSettings = () => {
               tvQuotaDays: tvQuotaEnabled ? values.tvQuotaDays : null,
               watchlistSyncMovies: values.watchlistSyncMovies,
               watchlistSyncTv: values.watchlistSyncTv,
+              letterboxdUsername: values.letterboxdUsername?.trim() || null,
             });
 
             if (currentUser?.id === user?.id && setLocale) {
@@ -333,6 +338,28 @@ const UserGeneralSettings = () => {
                   )}
                 </div>
               </div>
+              {currentSettings.letterboxdEnabled && (
+                <div className="form-row">
+                  <label htmlFor="letterboxdUsername" className="text-label">
+                    <span>
+                      {intl.formatMessage(messages.letterboxdUsername)}
+                    </span>
+                    <span className="label-tip">
+                      {intl.formatMessage(messages.letterboxdUsernameTip)}
+                    </span>
+                  </label>
+                  <div className="form-input-area">
+                    <div className="form-input-field">
+                      <Field
+                        id="letterboxdUsername"
+                        name="letterboxdUsername"
+                        type="text"
+                        placeholder="username"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
               <div className="form-row">
                 <label htmlFor="locale" className="text-label">
                   {intl.formatMessage(messages.applanguage)}

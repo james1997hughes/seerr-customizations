@@ -31,6 +31,8 @@ const messages = defineMessages('components.Discover.CreateSlider', {
   providetmdbsearch: 'Provide a search query',
   providetmdbstudio: 'Provide TMDB Studio ID',
   providetmdbnetwork: 'Provide TMDB Network ID',
+  provideletterboxdlist:
+    'Letterboxd list URL or path (e.g. dave/list/official-top-250-narrative-feature-films)',
   addsuccess: 'Created new slider and saved discover customization settings.',
   addfail: 'Failed to create new slider.',
   editsuccess: 'Edited slider and saved discover customization settings.',
@@ -294,6 +296,14 @@ const CreateSlider = ({ onCreate, slider }: CreateSliderProps) => {
       dataUrl: '/api/v1/discover/tv',
       params: 'watchRegion=$regionValue&watchProviders=$providersValue',
       titlePlaceholderText: intl.formatMessage(messages.slidernameplaceholder),
+    },
+    {
+      type: DiscoverSliderType.LETTERBOXD_LIST,
+      title: intl.formatMessage(sliderTitles.letterboxdlist),
+      dataUrl: '/api/v1/discover/letterboxd/list',
+      params: 'list=$value',
+      titlePlaceholderText: intl.formatMessage(messages.slidernameplaceholder),
+      dataPlaceholderText: intl.formatMessage(messages.provideletterboxdlist),
     },
   ];
 

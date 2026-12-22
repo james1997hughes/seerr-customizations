@@ -133,6 +133,8 @@ const DiscoverSliderEdit = ({
         return intl.formatMessage(sliderTitles.recentrequests);
       case DiscoverSliderType.PLEX_WATCHLIST:
         return intl.formatMessage(sliderTitles.plexwatchlist);
+      case DiscoverSliderType.LETTERBOXD_WATCHLIST:
+        return intl.formatMessage(sliderTitles.letterboxdwatchlist);
       case DiscoverSliderType.TRENDING:
         return intl.formatMessage(sliderTitles.trending);
       case DiscoverSliderType.POPULAR_MOVIES:
@@ -169,6 +171,8 @@ const DiscoverSliderEdit = ({
         return intl.formatMessage(sliderTitles.tmdbmoviestreamingservices);
       case DiscoverSliderType.TMDB_TV_STREAMING_SERVICES:
         return intl.formatMessage(sliderTitles.tmdbtvstreamingservices);
+      case DiscoverSliderType.LETTERBOXD_LIST:
+        return intl.formatMessage(sliderTitles.letterboxdlist);
       default:
         return 'Unknown Slider';
     }
@@ -242,7 +246,8 @@ const DiscoverSliderEdit = ({
               genreId={Number(slider.data)}
             />
           )}
-          {slider.type === DiscoverSliderType.TMDB_SEARCH && (
+          {(slider.type === DiscoverSliderType.TMDB_SEARCH ||
+            slider.type === DiscoverSliderType.LETTERBOXD_LIST) && (
             <Tag iconSvg={<MagnifyingGlassIcon />}>{slider.data}</Tag>
           )}
         </div>

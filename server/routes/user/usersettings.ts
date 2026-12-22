@@ -11,6 +11,7 @@ import type {
   UserSettingsGeneralResponse,
   UserSettingsNotificationsResponse,
 } from '@server/interfaces/api/userSettingsInterfaces';
+import { letterboxdSync } from '@server/lib/letterboxdSync';
 import { Permission } from '@server/lib/permissions';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
@@ -64,6 +65,7 @@ userSettingsRoutes.get<{ id: string }, UserSettingsGeneralResponse>(
         globalTvQuotaLimit: defaultQuotas.tv.quotaLimit,
         watchlistSyncMovies: user.settings?.watchlistSyncMovies,
         watchlistSyncTv: user.settings?.watchlistSyncTv,
+        letterboxdUsername: user.settings?.letterboxdUsername,
       });
     } catch (e) {
       next({ status: 500, message: e.message });
@@ -127,6 +129,10 @@ userSettingsRoutes.post<
       user.tvQuotaLimit = req.body.tvQuotaLimit;
     }
 
+    const previousLetterboxdUsername = user.settings?.letterboxdUsername;
+    const nextLetterboxdUsername =
+      req.body.letterboxdUsername?.trim() || undefined;
+
     if (!user.settings) {
       user.settings = new UserSettings({
         user: req.user,
@@ -136,6 +142,7 @@ userSettingsRoutes.post<
         originalLanguage: req.body.originalLanguage,
         watchlistSyncMovies: req.body.watchlistSyncMovies,
         watchlistSyncTv: req.body.watchlistSyncTv,
+        letterboxdUsername: nextLetterboxdUsername,
       });
     } else {
       user.settings.locale = req.body.locale;
@@ -144,9 +151,26 @@ userSettingsRoutes.post<
       user.settings.originalLanguage = req.body.originalLanguage;
       user.settings.watchlistSyncMovies = req.body.watchlistSyncMovies;
       user.settings.watchlistSyncTv = req.body.watchlistSyncTv;
+      user.settings.letterboxdUsername = nextLetterboxdUsername;
     }
 
     const savedUser = await userRepository.save(user);
+
+    if (
+      getSettings().letterboxd.enabled &&
+      nextLetterboxdUsername &&
+      nextLetterboxdUsername !== previousLetterboxdUsername
+    ) {
+      letterboxdSync
+        .syncWatchlist(nextLetterboxdUsername, { forceFull: true })
+        .catch((e) => {
+          logger.error('Failed to sync Letterboxd watchlist on username save', {
+            label: 'Letterboxd Sync',
+            username: nextLetterboxdUsername,
+            errorMessage: e instanceof Error ? e.message : String(e),
+          });
+        });
+    }
 
     return res.status(200).json({
       username: savedUser.username,
@@ -156,6 +180,7 @@ userSettingsRoutes.post<
       originalLanguage: savedUser.settings?.originalLanguage,
       watchlistSyncMovies: savedUser.settings?.watchlistSyncMovies,
       watchlistSyncTv: savedUser.settings?.watchlistSyncTv,
+      letterboxdUsername: savedUser.settings?.letterboxdUsername,
       email: savedUser.email,
     });
   } catch (e) {

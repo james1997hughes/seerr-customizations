@@ -85,6 +85,9 @@ export class UserSettings {
   @Column({ nullable: true })
   public watchlistSyncTv?: boolean;
 
+  @Column({ nullable: true })
+  public letterboxdUsername?: string;
+
   @Column({
     type: 'text',
     nullable: true,

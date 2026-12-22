@@ -22,6 +22,8 @@ export enum DiscoverSliderType {
   TMDB_NETWORK,
   TMDB_MOVIE_STREAMING_SERVICES,
   TMDB_TV_STREAMING_SERVICES,
+  LETTERBOXD_WATCHLIST,
+  LETTERBOXD_LIST,
 }
 
 export const defaultSliders: Partial<DiscoverSlider>[] = [
@@ -42,6 +44,12 @@ export const defaultSliders: Partial<DiscoverSlider>[] = [
     enabled: true,
     isBuiltIn: true,
     order: 2,
+  },
+  {
+    type: DiscoverSliderType.LETTERBOXD_WATCHLIST,
+    enabled: true,
+    isBuiltIn: true,
+    order: 3,
   },
   {
     type: DiscoverSliderType.TRENDING,

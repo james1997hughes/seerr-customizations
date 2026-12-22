@@ -1,5 +1,8 @@
+import { DiscoverSliderType } from '@server/constants/discover';
 import { getRepository } from '@server/datasource';
 import DiscoverSlider from '@server/entity/DiscoverSlider';
+import { letterboxdSync } from '@server/lib/letterboxdSync';
+import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { Router } from 'express';
 
@@ -64,6 +67,20 @@ discoverSettingRoutes.post('/add', async (req, res) => {
     type: slider.type,
   });
   await sliderRepository.save(newSlider);
+
+  if (
+    newSlider.type === DiscoverSliderType.LETTERBOXD_LIST &&
+    newSlider.data &&
+    getSettings().letterboxd.enabled
+  ) {
+    letterboxdSync.syncList(newSlider.data).catch((e) => {
+      logger.error('Failed to sync newly added Letterboxd list slider', {
+        label: 'Letterboxd Sync',
+        list: newSlider.data,
+        errorMessage: e instanceof Error ? e.message : String(e),
+      });
+    });
+  }
 
   return res.json(newSlider);
 });
