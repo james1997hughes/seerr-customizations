@@ -18,6 +18,7 @@ import { scheduleJob, scheduledJobs } from '@server/job/schedule';
 import type { AvailableCacheIds } from '@server/lib/cache';
 import cacheManager from '@server/lib/cache';
 import ImageProxy from '@server/lib/imageproxy';
+import { letterboxdSync } from '@server/lib/letterboxdSync';
 import { Permission } from '@server/lib/permissions';
 import { jellyfinFullScanner } from '@server/lib/scanners/jellyfin';
 import { plexFullScanner } from '@server/lib/scanners/plex';
@@ -100,6 +101,49 @@ settingsRoutes.post('/network', async (req, res) => {
   await settings.save();
 
   return res.status(200).json(settings.network);
+});
+
+settingsRoutes.get('/letterboxd', (_req, res) => {
+  const settings = getSettings();
+
+  res.status(200).json(settings.letterboxd);
+});
+
+settingsRoutes.post('/letterboxd', async (req, res) => {
+  const settings = getSettings();
+  const wasEnabled = settings.letterboxd.enabled;
+
+  settings.letterboxd = merge(settings.letterboxd, req.body);
+  await settings.save();
+
+  if (!wasEnabled && settings.letterboxd.enabled) {
+    letterboxdSync.syncAll().catch((e) => {
+      logger.error('Failed to sync Letterboxd after enabling integration', {
+        label: 'Letterboxd Sync',
+        errorMessage: e instanceof Error ? e.message : String(e),
+      });
+    });
+  }
+
+  return res.status(200).json(settings.letterboxd);
+});
+
+settingsRoutes.post('/letterboxd/sync', async (_req, res) => {
+  const settings = getSettings();
+  if (!settings.letterboxd.enabled) {
+    return res
+      .status(400)
+      .json({ message: 'Letterboxd integration is disabled.' });
+  }
+
+  letterboxdSync.syncAll().catch((e) => {
+    logger.error('Manual Letterboxd sync failed', {
+      label: 'Letterboxd Sync',
+      errorMessage: e instanceof Error ? e.message : String(e),
+    });
+  });
+
+  return res.status(202).json({ status: 'ok' });
 });
 
 settingsRoutes.post('/main/regenerate', async (req, res, next) => {

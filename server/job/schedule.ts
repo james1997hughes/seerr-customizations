@@ -3,6 +3,7 @@ import blocklistedTagsProcessor from '@server/job/blocklistedTagsProcessor';
 import availabilitySync from '@server/lib/availabilitySync';
 import downloadTracker from '@server/lib/downloadtracker';
 import ImageProxy from '@server/lib/imageproxy';
+import { letterboxdSync } from '@server/lib/letterboxdSync';
 import refreshToken from '@server/lib/refreshToken';
 import {
   jellyfinFullScanner,
@@ -287,6 +288,27 @@ export const startJobs = (): void => {
     },
     running: () => blocklistedTagsProcessor.status().running,
     cancelFn: () => blocklistedTagsProcessor.cancel(),
+  });
+
+  addJob({
+    id: 'letterboxd-sync',
+    name: 'Letterboxd Watchlist & List Sync',
+    type: 'process',
+    interval: 'hours',
+    run: () => {
+      if (!getSettings().letterboxd.enabled) {
+        return;
+      }
+      logger.info('Starting scheduled job: Letterboxd Watchlist & List Sync', {
+        label: 'Jobs',
+      });
+      letterboxdSync.syncAll().catch((e) => {
+        logger.error('Failed to sync Letterboxd', {
+          label: 'Letterboxd Sync',
+          errorMessage: e instanceof Error ? e.message : String(e),
+        });
+      });
+    },
   });
 
   logger.info('Scheduled jobs loaded', { label: 'Jobs' });
